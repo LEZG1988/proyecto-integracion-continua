@@ -7,22 +7,32 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      # Imágenes proyecto-gha-<servicio>:<ejecución>-<commit corto>, con el commit completo dentro
+      IMAGEN_PREFIJO: proyecto-gha
+      GIT_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Calcular la etiqueta de las imágenes
+        run: echo "IMAGE_TAG=${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
 
       - name: Crear .env de prueba
         run: cp .env.example .env
 
       - name: Construir imágenes
-        run: docker compose build
+        run: |
+          docker compose --profile pruebas build
+          for s in db api pruebas; do
+            docker image inspect "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" \
+              --format "$IMAGEN_PREFIJO-$s:$IMAGE_TAG  commit={{index .Config.Labels \"org.opencontainers.image.revision\"}}"
+          done
 
       - name: Levantar contenedores
-        run: docker compose up -d --wait
+        run: docker compose up -d --wait db api
 
-      - name: Probar comunicación (ida y vuelta)
-        run: |
-          curl -f -X POST http://localhost:3000/tareas -H "Content-Type: application/json" -d '{"titulo":"desde CI"}'
-          curl -f http://localhost:3000/tareas | grep "desde CI"
+      - name: Pruebas de integración (comunicación por nombre de servicio)
+        run: docker compose run --rm pruebas
 
       - name: Ver logs
         if: always()
@@ -30,4 +40,4 @@ jobs:
 
       - name: Apagar
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile pruebas down -v
