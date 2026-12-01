@@ -20,13 +20,21 @@ pipeline {
     RED_NOMBRE = 'red-proyecto-ci'
     API_PORT = '3010'
     POSTGRES_DB = 'tareas_db'
+    // Las imágenes se llaman proyecto-ci-<servicio>:<IMAGE_TAG>
+    IMAGEN_PREFIJO = 'proyecto-ci'
   }
 
   stages {
     stage('Checkout') {
       steps {
-        checkout scm
+        script {
+          def scm_vars = checkout scm
+          env.GIT_COMMIT = scm_vars.GIT_COMMIT
+          // Etiqueta de las imágenes: número de build y commit corto, por ejemplo 7-1a2b3c4
+          env.IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+        }
         sh 'git log -1 --pretty="Commit %h de %an: %s"'
+        echo "Etiqueta de las imágenes: ${env.IMAGE_TAG}"
       }
     }
 
@@ -42,7 +50,13 @@ pipeline {
           '''
         }
         sh 'docker compose --profile pruebas build'
-        sh 'docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | grep "^proyecto-ci-"'
+        // Imágenes de este build y commit que guarda cada una
+        sh '''
+          for s in db api pruebas; do
+            docker image inspect "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" \
+              --format "$IMAGEN_PREFIJO-$s:$IMAGE_TAG  commit={{index .Config.Labels \\"org.opencontainers.image.revision\\"}}"
+          done
+        '''
       }
     }
 
