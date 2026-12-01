@@ -1,0 +1,84 @@
+# Segundo servicio de integración continua en la nube: CircleCI.
+# En cada push construye las imágenes, levanta los contenedores, ejecuta las pruebas
+# de integración y, si todo pasa en main, publica las imágenes en Docker Hub.
+version: 2.1
+
+executors:
+  docker-cli:
+    docker:
+      # Imagen oficial de CircleCI con versión fija: Ubuntu 24.04 con Docker CLI y Compose
+      - image: cimg/base:2026.11-24.04
+    resource_class: medium
+
+jobs:
+  construir-probar-publicar:
+    executor: docker-cli
+    environment:
+      # Imágenes proyecto-circle-<servicio>:<build>-<commit corto>, con el commit completo dentro
+      IMAGEN_PREFIJO: proyecto-circle
+    steps:
+      - checkout
+      # Motor Docker remoto donde se construyen y ejecutan los contenedores
+      - setup_remote_docker
+
+      - run:
+          name: Calcular la etiqueta de las imágenes
+          command: |
+            echo "export IMAGE_TAG=${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}" >> "$BASH_ENV"
+            echo "export GIT_COMMIT=${CIRCLE_SHA1}" >> "$BASH_ENV"
+
+      - run:
+          name: Crear .env de prueba
+          command: cp .env.example .env
+
+      - run:
+          name: Construir imágenes
+          command: |
+            docker compose --profile pruebas build
+            for s in db api pruebas; do
+              docker image inspect "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" \
+                --format "$IMAGEN_PREFIJO-$s:$IMAGE_TAG  commit={{index .Config.Labels \"org.opencontainers.image.revision\"}}"
+            done
+
+      - run:
+          name: Levantar contenedores
+          command: docker compose up -d --wait db api
+
+      - run:
+          name: Pruebas de integración (comunicación por nombre de servicio)
+          command: docker compose run --rm pruebas
+
+      - run:
+          name: Publicar imágenes en Docker Hub
+          # Las credenciales vienen del contexto docker-hub de CircleCI, nunca están en el código
+          command: |
+            if [ "$CIRCLE_BRANCH" != "main" ]; then
+              echo "Rama $CIRCLE_BRANCH: solo se publica desde main."; exit 0
+            fi
+            if [ -z "$DOCKERHUB_USUARIO" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+              echo "Faltan DOCKERHUB_USUARIO o DOCKERHUB_TOKEN en CircleCI: no se puede publicar."; exit 1
+            fi
+            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USUARIO" --password-stdin
+            for s in db api; do
+              destino="$DOCKERHUB_USUARIO/proyecto-$s:$IMAGE_TAG"
+              docker tag "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" "$destino"
+              docker push "$destino"
+              echo "Publicada: https://hub.docker.com/r/$DOCKERHUB_USUARIO/proyecto-$s/tags"
+            done
+
+      - run:
+          name: Ver logs
+          when: always
+          command: docker compose logs --no-color api db
+
+      - run:
+          name: Apagar
+          when: always
+          command: docker compose --profile pruebas down -v
+
+workflows:
+  integracion-continua:
+    jobs:
+      - construir-probar-publicar:
+          # Contexto de la organización con DOCKERHUB_USUARIO y DOCKERHUB_TOKEN
+          context: docker-hub
