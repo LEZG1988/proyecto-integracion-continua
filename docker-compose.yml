@@ -1,7 +1,16 @@
+# Nombre de las imágenes: <IMAGEN_PREFIJO>-<servicio>:<IMAGE_TAG>
+# Los pipelines etiquetan con el número de build y el commit (por ejemplo 6-0e280c8);
+# en local la etiqueta es "local".
+x-build-args: &build-args
+  REVISION: ${GIT_COMMIT:-local}
+
 services:
   # Contenedor 2: base de datos (imagen propia basada en PostgreSQL oficial)
   db:
-    build: ./db
+    image: ${IMAGEN_PREFIJO:-proyecto}-db:${IMAGE_TAG:-local}
+    build:
+      context: ./db
+      args: *build-args
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -18,7 +27,10 @@ services:
 
   # Contenedor 1: la aplicación
   api:
-    build: ./api
+    image: ${IMAGEN_PREFIJO:-proyecto}-api:${IMAGE_TAG:-local}
+    build:
+      context: ./api
+      args: *build-args
     ports:
       - "${API_PORT:-3000}:3000"
     environment:
@@ -41,7 +53,10 @@ services:
 
   # Pruebas de integración: se ejecutan con "docker compose run --rm pruebas"
   pruebas:
-    build: ./pruebas
+    image: ${IMAGEN_PREFIJO:-proyecto}-pruebas:${IMAGE_TAG:-local}
+    build:
+      context: ./pruebas
+      args: *build-args
     profiles: ["pruebas"]
     environment:
       API_URL: http://api:3000
