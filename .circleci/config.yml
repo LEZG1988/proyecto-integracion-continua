@@ -51,18 +51,26 @@ jobs:
       - run:
           name: Publicar imágenes en Docker Hub
           # Las credenciales vienen del contexto docker-hub de CircleCI, nunca están en el código
+          # En main se publica con la etiqueta <build>-<commit>; en una etiqueta de versión (v1.2.3),
+          # además con el número de versión, para poder descargar por ejemplo proyecto-api:v3.0.1
           command: |
-            if [ "$CIRCLE_BRANCH" != "main" ]; then
-              echo "Rama $CIRCLE_BRANCH: solo se publica desde main."; exit 0
+            if [ -n "$CIRCLE_TAG" ]; then
+              etiquetas="$IMAGE_TAG $CIRCLE_TAG"
+            elif [ "$CIRCLE_BRANCH" = "main" ]; then
+              etiquetas="$IMAGE_TAG"
+            else
+              echo "Rama $CIRCLE_BRANCH: solo se publica desde main o desde una etiqueta de versión."; exit 0
             fi
             if [ -z "$DOCKERHUB_USUARIO" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
               echo "Faltan DOCKERHUB_USUARIO o DOCKERHUB_TOKEN en CircleCI: no se puede publicar."; exit 1
             fi
             echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USUARIO" --password-stdin
             for s in db api; do
-              destino="$DOCKERHUB_USUARIO/proyecto-$s:$IMAGE_TAG"
-              docker tag "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" "$destino"
-              docker push "$destino"
+              for etiqueta in $etiquetas; do
+                destino="$DOCKERHUB_USUARIO/proyecto-$s:$etiqueta"
+                docker tag "$IMAGEN_PREFIJO-$s:$IMAGE_TAG" "$destino"
+                docker push "$destino"
+              done
               echo "Publicada: https://hub.docker.com/r/$DOCKERHUB_USUARIO/proyecto-$s/tags"
             done
 
@@ -82,3 +90,8 @@ workflows:
       - construir-probar-publicar:
           # Contexto de la organización con DOCKERHUB_USUARIO y DOCKERHUB_TOKEN
           context: docker-hub
+          # CircleCI ignora las etiquetas de Git por defecto: este filtro también corre
+          # el workflow con las etiquetas de versión (v1.0.0, v3.0.1...)
+          filters:
+            tags:
+              only: /^v\d+\.\d+\.\d+$/

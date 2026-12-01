@@ -15,6 +15,11 @@ Cada versión tiene una etiqueta en GitHub (`vX.Y.Z`) sobre el commit que la cie
 
 Sin cambios por ahora.
 
+## [3.0.1] - 2026-12-01
+
+### Corregido
+- CircleCI ignoraba las etiquetas de versión: el push de `v3.0.0` creó un pipeline sin workflows ("Not Run"). Ahora el workflow tiene un filtro de etiquetas `v*.*.*` y, cuando corre por una etiqueta, publica además las imágenes con el número de versión (por ejemplo `lezg2026/proyecto-api:v3.0.1`).
+
 ## [3.0.0] - 2026-12-01 - Entrega 3
 
 ### Agregado
@@ -70,7 +75,8 @@ Sin cambios por ahora.
 - Docker Compose con los dos servicios, red propia, volumen, variables y `depends_on` (6a99d84).
 - `.gitignore` y `.env.example`; las contraseñas viven en `.env`, que no se sube (6d6e9b3).
 
-[Sin publicar]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v3.0.0...HEAD
+[Sin publicar]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v1.1.2...v2.0.0
 [1.1.2]: https://github.com/LEZG1988/proyecto-integracion-continua/compare/v1.1.1...v1.1.2
